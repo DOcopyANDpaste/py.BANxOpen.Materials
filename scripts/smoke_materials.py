@@ -6,7 +6,8 @@ importable: this script adds them when run from the repo.
 Read-only by default:
   1. MaterialEngine.create (library folder, rules file, wiring)
   2. list libraries for the current application; load the first; build its category tree
-  3. bodies (kind, volume via UF AskMassProps3d) and current assignments (physical + display material via UF Disp)
+  3. bodies (kind, volume via MeasureManager.NewMassProperties) and current assignments (physical + display
+     material via UF Disp)
   4. plan the first material of the library on every body: verdicts per body
 
 Set BANXOPEN_SMOKE_APPLY=1 to also apply that material to the first body and clear it again, inside an outer undo

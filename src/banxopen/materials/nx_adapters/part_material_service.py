@@ -28,6 +28,9 @@ from banxopen.materials.text import MaterialsText
 
 _log = logging.getLogger(__name__)
 
+_SI_MASS_UNITS = ("SquareMeter", "CubicMeter", "Kilogram", "Meter", "Newton")
+"""The five units `MeasureManager.NewMassProperties` takes (area, volume, mass, length, force), by their NX names."""
+
 
 class NxPartMaterialService:
     """Normally built by `MaterialEngine.create`, which also checks the executors cover every side effect the rules
@@ -301,11 +304,22 @@ class NxPartMaterialService:
             return BodyKind.UNKNOWN
 
     def _volume(self, body: NXOpen.Body, kind: BodyKind) -> float:
+        """The body's volume in m^3, through NXOpen's mass properties measurement (NXOpen.UF.Modl has no
+        AskMassProps3d in NX's Python). No rule reads it today, so it must never stop the bodies from being listed:
+        any failure is 0.0, logged."""
         if kind not in (BodyKind.SOLID, BodyKind.SHEET_METAL):
             return 0.0
+        part = self._context.work_part
         try:
-            return uf_disp.solid_volume_m3(self._context.uf, body.Tag)
-        except NXOpen.NXException:
+            # Area, volume, mass, length, force: SI, so Volume comes back in m^3 whatever the part's units.
+            units = [part.UnitCollection.FindObject(name) for name in _SI_MASS_UNITS]
+            measure = part.MeasureManager.NewMassProperties(units, 0.99, [body])
+            try:
+                return float(measure.Volume)
+            finally:
+                measure.Dispose()
+        except Exception as ex:  # noqa: BLE001  (best effort: an unreadable volume must not block enumeration)
+            _log.debug("Volume of body '%s' could not be measured: %s", body.Name, ex)
             return 0.0
 
     def _physical_material_name(self, body: NXOpen.Body) -> str | None:
@@ -325,6 +339,11 @@ class NxPartMaterialService:
             r, g, b = uf_disp.color_rgb(self._context.uf, body.Color)
             return DisplayMaterial(MaterialId(name), name, (round(r * 255), round(g * 255), round(b * 255)))
         except NXOpen.NXException:
+            return None
+        except (AttributeError, TypeError, ValueError) as ex:
+            # The UF call shapes are unverified ports (uf_disp.py): one NX's Python does not have, or answers in
+            # another shape, must not stop the dialog from opening. Logged as a warning so it gets fixed.
+            _log.warning("Reading the display material of body '%s' failed (uf_disp call shape?): %r", body.Name, ex)
             return None
 
     def _remove_physical_material(self, body: NXOpen.Body) -> None:

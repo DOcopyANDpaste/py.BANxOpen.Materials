@@ -77,13 +77,3 @@ def color_rgb(uf: UfSession, color_number: int) -> tuple[float, float, float]:
     [verify] Python returns (name, values)."""
     _name, values = uf.Disp.AskColor(color_number, NXOpen.UF.UFConstants.UF_DISP_rgb_model)
     return float(values[0]), float(values[1]), float(values[2])
-
-
-def solid_volume_m3(uf: UfSession, body_tag: int) -> float:
-    """C#: AskMassProps3d([body], 1, type 1 = solids, units 4 = kg/m (there is no "part units" option, so volume is in
-    m^3), density 0 (the body carries its own), accuracy 1 = use acc_value, acc_value[0] = 0.999, mass_props[47],
-    statistics[13]); mass_props[1] is the volume. [verify] Python takes the inputs and returns (mass_props, stats)."""
-    accuracy = [0.0] * 11
-    accuracy[0] = 0.999
-    mass_props, _statistics = uf.Modl.AskMassProps3d([body_tag], 1, 1, 4, 0.0, 1, accuracy)
-    return float(mass_props[1])
