@@ -244,7 +244,7 @@ class NxPartMaterialService:
         """The work part's String attribute titled `PREFERRED_MATERIAL`, case-insensitively. One in the Material
         category wins over a same-titled one elsewhere. None when there is none or the part cannot be read."""
         try:
-            attributes = list(self._context.work_part.GetUserAttributes())
+            attributes = _user_attributes(self._context.work_part, "work part")
         except NXOpen.NXException as ex:
             _log.warning("Reading the work part's attributes failed: %s", nx_error_detail(ex))
             return None
@@ -386,9 +386,23 @@ def _has(materials: NXOpen.PhysicalMaterialCollection, body: NXOpen.Body, materi
 def _attributes(body: NXOpen.Body) -> Mapping[str, str]:
     """The body's user attributes, title to string value. Best effort: a read failure must not block enumeration."""
     try:
-        return {a.Title: a.StringValue or "" for a in body.GetUserAttributes()}
-    except NXOpen.NXException:
+        return {a.Title: a.StringValue or "" for a in _user_attributes(body, f"body '{body.Name}'")}
+    except NXOpen.NXException as ex:
+        _log.warning("Reading the attributes of body '%s' failed: %s", body.Name, nx_error_detail(ex))
         return {}
+
+
+def _user_attributes(owner: NXOpen.NXObject, what: str) -> list[NXOpen.NXObject.AttributeInformation]:
+    """`owner.GetUserAttributes()` without its None entries. NX's Python binding can return None in that list, though
+    the API reference does not say so; Siemens' own sample skips them (UGOPEN/SampleNXOpenApplications/Python/Routing/
+    Routing_MaximumHeight_DesignRule.py). A None entry carries no title or value, so nothing is lost by skipping it."""
+    attributes = list(owner.GetUserAttributes())
+    present = [a for a in attributes if a is not None]
+    if len(present) != len(attributes):
+        _log.warning(
+            "NX returned %d empty attribute entries for %s; they were skipped.", len(attributes) - len(present), what
+        )
+    return present
 
 
 def _failed(code: str, message: str, failed: Mapping[BodyId, str]) -> OperationResult[PartChangeOutcome]:
