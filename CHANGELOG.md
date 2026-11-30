@@ -19,6 +19,9 @@ All notable changes to the public API (`banxopen.materials`, `banxopen.materials
 - `material-library-rules.json` no longer requires `sheetMetalLibraries`; the file must have it, `materialForms`, or both.
 - **Breaking:** `PartMaterialService` has two new methods, `get_preferred_material()` and `set_preferred_material(name)`, so every implementation and test fake must add them. `NxPartMaterialService` implements both.
 
+### Fixed
+- `Material.image_path` is `None` when neither `BMPs/<material>.bmp` nor `BMPs/default.bmp` exists. It pointed at `default.bmp` whether or not that file was there, and NX shows "unable to load bitmap" for a missing file.
+
 ## [1.0.0] - 2026-10-28
 
 ### Added

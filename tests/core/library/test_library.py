@@ -83,6 +83,7 @@ def test_get_or_load_different_libraries_are_cached_independently():
 def test_get_or_load_points_each_material_at_its_bitmap_or_the_default(tmp_path: Path):
     (tmp_path / "BMPs").mkdir()
     (tmp_path / "BMPs" / "Steel, Mild.bmp").write_bytes(b"")
+    (tmp_path / "BMPs" / "default.bmp").write_bytes(b"")
     lib = MaterialLibraryId("metric")
     repository = FakeRepository({lib: (DATA / "sample-metric-library.xml").read_text(encoding="utf-8")})
 
@@ -94,6 +95,17 @@ def test_get_or_load_points_each_material_at_its_bitmap_or_the_default(tmp_path:
     assert images["Steel, Mild"] == "Steel, Mild.bmp"
     assert images["ABS Plastic"] == "default.bmp"
     assert library.file_path == str(tmp_path / "metric.xml")
+
+
+def test_get_or_load_gives_no_bitmap_when_neither_the_materials_nor_the_default_exists(tmp_path: Path):
+    lib = MaterialLibraryId("metric")
+    repository = FakeRepository({lib: (DATA / "sample-metric-library.xml").read_text(encoding="utf-8")})
+
+    library = CachingMaterialLibraryLoader(repository).get_or_load(
+        MaterialLibraryReference(lib, "Metric", str(tmp_path / "metric.xml"))
+    )
+
+    assert {m.image_path for m in library.materials} == {None}
 
 
 # ---- FileSystemMaterialLibraryRepositoryTests ----
