@@ -230,10 +230,7 @@ class NxPartMaterialService:
                     )
                 # Modifying the attribute as read keeps its own title spelling, category and template link.
                 info.StringValue = name
-                _log.warning("TRACE preferred: writing '%s / %s' = '%s' to part '%s'",
-                             info.Category, info.Title, name, part.Leaf)  # fmt: skip
                 part.SetUserAttribute(info, NXOpen.Update.Option.Later)
-                _log.warning("TRACE preferred: read back after write: '%s'", self.get_preferred_material())
             except NXOpen.NXException as ex:
                 _log.error("Writing part attribute '%s' failed: %s", title, nx_error_detail(ex))
                 return OperationResult.fail(
@@ -246,7 +243,6 @@ class NxPartMaterialService:
     def _preferred_attribute(self) -> NXOpen.NXObject.AttributeInformation | None:
         """The work part's String attribute titled `PREFERRED_MATERIAL`, case-insensitively. One in the Material
         category wins over a same-titled one elsewhere. None when there is none or the part cannot be read."""
-        self._trace_preferred_attribute()
         try:
             attributes = _user_attributes(self._context.work_part, "work part")
         except NXOpen.NXException as ex:
@@ -259,41 +255,7 @@ class NxPartMaterialService:
             and same_text(a.Title, MaterialPartAttributes.PREFERRED_MATERIAL)
         ]
         in_category = [a for a in candidates if same_text(a.Category, MaterialPartAttributes.CATEGORY)]
-        found = (in_category or candidates or [None])[0]
-        _log.warning(
-            "TRACE preferred: %d attribute(s) read, %d titled '%s' of type String (%d in '%s'); using %s",
-            len(attributes),
-            len(candidates),
-            MaterialPartAttributes.PREFERRED_MATERIAL,
-            len(in_category),
-            MaterialPartAttributes.CATEGORY,
-            "none" if found is None else f"'{found.Category} / {found.Title}' = '{found.StringValue}'",
-        )
-        return found
-
-    def _trace_preferred_attribute(self) -> None:
-        """TRACE (troubleshooting only, changes nothing): which part is read, everything NX returns for it, and NX's
-        own by-title lookup of the attribute for comparison."""
-        title = MaterialPartAttributes.PREFERRED_MATERIAL
-        try:
-            work, display = self._context.work_part, self._context.session.Parts.Display
-            _log.warning(
-                "TRACE preferred: work part '%s', display part '%s'",
-                work.Leaf if work is not None else None,
-                display.Leaf if display is not None else None,
-            )
-            raw = list(work.GetUserAttributes())
-            _log.warning("TRACE preferred: GetUserAttributes() gave %d entries, %d of them None",
-                         len(raw), sum(a is None for a in raw))  # fmt: skip
-            for a in raw:
-                if a is not None:
-                    _log.warning("TRACE preferred:   '%s' / '%s' type=%s array=%s value='%s'",
-                                 a.Category, a.Title, a.Type, a.Array, a.StringValue)  # fmt: skip
-            has = work.HasUserAttribute(title, NXOpen.NXObject.AttributeType.String, -1)
-            value = work.GetStringUserAttribute(title, -1) if has else None
-            _log.warning("TRACE preferred: by title, HasUserAttribute('%s', String)=%s, value='%s'", title, has, value)
-        except NXOpen.NXException as ex:
-            _log.warning("TRACE preferred: trace read failed: %s", nx_error_detail(ex))
+        return (in_category or candidates or [None])[0]
 
     # ---- Helpers ----
 

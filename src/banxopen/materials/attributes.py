@@ -9,5 +9,5 @@ from typing import Final
 class MaterialPartAttributes:
     CATEGORY: Final = "Materials"
     """The attribute category the material attributes live in."""
-    PREFERRED_MATERIAL: Final = "MaterialPreferred"
+    PREFERRED_MATERIAL: Final = "NX_MaterialPreferred"
     """String. The part's preferred physical material, by name. One per part."""

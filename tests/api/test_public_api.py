@@ -108,7 +108,7 @@ def test_service_gestures_are_pinned():
 def test_preferred_material_attribute_names_are_pinned():
     # Downstream tools read the attribute by these exact names.
     assert api.MaterialPartAttributes.CATEGORY == "Materials"
-    assert api.MaterialPartAttributes.PREFERRED_MATERIAL == "MaterialPreferred"
+    assert api.MaterialPartAttributes.PREFERRED_MATERIAL == "NX_MaterialPreferred"
 
 
 def test_part_material_port_is_pinned():
