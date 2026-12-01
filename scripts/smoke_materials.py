@@ -6,7 +6,7 @@ importable: this script adds them when run from the repo.
 Read-only by default:
   1. MaterialEngine.create (library folder, rules file, wiring)
   2. list libraries for the current application; load the first; build its category tree
-  3. bodies (kind, volume via MeasureManager.NewMassProperties) and current assignments (physical + display
+  3. bodies (kind) and current assignments (physical + display
      material via UF Disp)
   4. plan the first material of the library on every body: verdicts per body
 
@@ -77,7 +77,7 @@ def main() -> None:
             a = assignments.get(body.id)
             display = a.current_display_material if a else None
             say(
-                f"      {body.name or body.id}: kind={body.kind.value} volume={body.volume:.6g} m^3 "
+                f"      {body.name or body.id}: kind={body.kind.value} "
                 f"material={a.material_name if a else None} "
                 f"display={display.name + str(display.rgb) if display else None}"
             )

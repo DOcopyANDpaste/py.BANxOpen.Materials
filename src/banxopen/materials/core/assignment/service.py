@@ -104,12 +104,16 @@ class MaterialAssignmentService:
 
     # ---- The part ----
 
+    def rescan(self) -> None:
+        """Makes the next read scan the live part. Call at the start of each gesture."""
+        self._part.rescan()
+
     def bodies(self) -> Sequence[BodyInfo]:
-        """A fresh scan of the work part's bodies."""
+        """The work part's bodies, from the current snapshot."""
         return self._part.get_bodies()
 
     def current_assignments(self) -> dict[BodyId, BodyMaterialAssignment]:
-        """A fresh read of every body's physical and display material."""
+        """Every body's physical and display material, from the current snapshot."""
         return dict(self._part.get_current_assignments())
 
     # ---- Gestures ----

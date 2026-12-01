@@ -25,12 +25,16 @@ class PartChangeOutcome:
 
 
 class PartMaterialService(Protocol):
-    """Seam to the NX work part. `get_bodies` and `get_current_assignments` are always a fresh rescan: what a tool
-    shows must reflect the live part, never session-cached state.
+    """Seam to the NX work part. `get_bodies` and `get_current_assignments` read one snapshot of the part, taken on
+    first use after `rescan()` or a write, so a gesture scans the part once.
 
     `apply_plan` and `clear_material` return their `PartChangeOutcome` as the result's value on failure too
     (APPLY_ABORTED, CLEAR_ABORTED, PARTIAL_FAILURE), so a caller always knows which bodies did not change.
     """
+
+    def rescan(self) -> None:
+        """Drops the snapshot: the next read scans the live part. Call at the start of each gesture."""
+        ...
 
     def get_bodies(self) -> Sequence[BodyInfo]:
         """Every body in the work part (solid, sheet, sheet metal and unknown alike); callers filter on `kind`."""

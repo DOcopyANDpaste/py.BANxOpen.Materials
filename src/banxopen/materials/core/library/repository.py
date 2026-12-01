@@ -63,8 +63,7 @@ class FileSystemMaterialLibraryRepository:
 
 
 def _default_root_directory() -> Path:
-    # VERIFY (carried from C#): the conventional folder for shipped/customer libraries. A customer-authored folder
-    # takes precedence when both exist.
+    # A customer-authored folder takes precedence when both exist.
     customer_dir = os.environ.get("UGII_CUSTOMER_DIR")
     if customer_dir:
         candidate = Path(customer_dir) / "MATERIALS"

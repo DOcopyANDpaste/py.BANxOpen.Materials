@@ -119,7 +119,7 @@ class SheetMetalLibraries:
     @staticmethod
     def load(path: str | os.PathLike[str], text: MaterialsText | None = None) -> SheetMetalLibraries:
         """Missing file: the name heuristic. Present but invalid: `MaterialLibraryRulesError`, worded by `text`.
-        `OSError` (unreadable file) propagates. Property names match case-insensitively, as the C# reader did."""
+        `OSError` (unreadable file) propagates. Property names match case-insensitively."""
         return SheetMetalLibraries.from_rules(read_library_rules(path, text), str(path), text)
 
     @staticmethod

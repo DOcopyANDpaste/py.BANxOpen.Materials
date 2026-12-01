@@ -28,9 +28,9 @@ from banxopen.materials.text import MaterialsText
 MATERIAL_NAME_PROPERTY: Final = "CoatingStudioMaterialName"
 COLOR_PROPERTY: Final = "CoatingVisualizationColor"
 DEFAULT_DISPLAY_MATERIAL_NAME: Final = "TODO_DEFAULT_DISPLAY_MATERIAL_NAME"
-"""Fallback display material when a material's MatML defines no coating. Placeholder carried from C#: replace."""
+"""Fallback display material when a material's MatML defines no coating. Placeholder: replace."""
 DEFAULT_DISPLAY_MATERIAL_RGB: Final = (0.7, 0.7, 0.7)
-"""Fallback colour (0-1) paired with the default name. Placeholder carried from C#: replace."""
+"""Fallback colour (0-1) paired with the default name. Placeholder: replace."""
 
 _COLOR_TOLERANCE = 1.0 / 255.0
 
@@ -51,7 +51,7 @@ def coating_display_material_name(material: Material) -> str | None:
 def coating_rgb(material: Material) -> NormalizedRgb | None:
     """The coating colour normalised to 0-1, or None unless the property parses into exactly 3 valid components.
 
-    NOTE (carried from C#): the source scale is not confirmed, so each component is auto-detected: above 1 is taken as
+    The source scale is not confirmed, so each component is auto-detected: above 1 is taken as
     0-255 and divided by 255, within [0, 1] as already normalised. A raw value of exactly 1 therefore reads as full
     intensity.
     """

@@ -30,6 +30,7 @@ def test_pure_api_names_are_pinned():
         "MaterialLibraryRepository",
         "MatmlParser",
         "build_category_tree",
+        "same_text",
         # tools: per-gesture service and its results
         "AssignmentReport",
         "BodyMaterialAssignment",

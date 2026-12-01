@@ -45,7 +45,7 @@ def make_material(
 
 
 def make_body(body_id: str, kind: BodyKind = BodyKind.SOLID) -> BodyInfo:
-    return BodyInfo(BodyId(body_id), body_id, kind, 1.0, {})
+    return BodyInfo(BodyId(body_id), body_id, kind, {})
 
 
 def context(
@@ -163,6 +163,11 @@ class FakePartMaterialService:
     preferred_writes: list[str] = field(default_factory=list)
     fail_preferred_write: str | None = None
     """When set, `set_preferred_material` fails with this message."""
+
+    rescans: int = 0
+
+    def rescan(self) -> None:
+        self.rescans += 1
 
     def get_bodies(self) -> Sequence[BodyInfo]:
         return list(self.bodies)

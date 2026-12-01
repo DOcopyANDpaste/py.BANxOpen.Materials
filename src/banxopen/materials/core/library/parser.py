@@ -24,8 +24,7 @@ class MaterialLibraryParser(Protocol):
 class MatmlParser:
     """Generic MatML shape: Metadata/PropertyDetails + Metadata/ClassDetails + repeated Material/BulkDetails.
 
-    NOTE (carried from C#): built against the generic MatML schema, not a confirmed NX sample file; expect to adjust
-    element names once real library XML is available. Raises ValueError for XML it cannot read.
+    Built against the generic MatML schema (see README: unverified). Raises ValueError for XML it cannot read.
     """
 
     def parse(self, library_id: MaterialLibraryId, display_name: str, xml_content: str) -> MaterialLibrary:
@@ -52,7 +51,7 @@ class _PropertyDetail:
 
 
 def _key(value: str) -> str:
-    """Dictionary key for ids looked up case-insensitively, as C#'s OrdinalIgnoreCase dictionaries."""
+    """Dictionary key for ids looked up case-insensitively."""
     return value.upper()
 
 

@@ -394,3 +394,19 @@ def test_a_failed_preferred_material_write_is_passed_through():
 
     assert not result.ok
     assert result.message == "NX said no"
+
+
+# ---- Snapshot ----
+
+
+def test_rescan_reaches_the_part_and_gestures_do_not_rescan_on_their_own():
+    part = FakePartMaterialService([make_body("A"), make_body("B")])
+    svc = service(part)
+    steel = make_material("Steel")
+
+    svc.rescan()
+    svc.plan(steel, ids("A"))
+    svc.apply(steel, ids("A", "B"))
+    svc.clear(ids("A"))
+
+    assert part.rescans == 1

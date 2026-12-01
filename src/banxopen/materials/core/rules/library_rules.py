@@ -22,8 +22,7 @@ SHEET_METAL_LIBRARIES_KEY: Final = "SHEETMETALLIBRARIES"
 MATERIAL_FORMS_KEY: Final = "MATERIALFORMS"
 
 LibraryRules = Mapping[str, Any]
-"""The top-level settings of the rules file, keyed by upper-cased property name (names match case-insensitively, as
-the C# reader did)."""
+"""The top-level settings of the rules file, keyed by upper-cased property name (names match case-insensitively)."""
 
 
 class MaterialLibraryRulesError(ValueError):

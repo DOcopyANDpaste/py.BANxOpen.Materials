@@ -1,12 +1,11 @@
 """The seam to the live NX work part: implements `PartMaterialService`."""
 
-# NX 2412's Python stubs declare instance methods without `self`, type enum members as int and give collections
-# no __iter__; these rules would only report those stub defects here. Everything else is still checked.
 # pyright: reportAttributeAccessIssue=false, reportArgumentType=false, reportReturnType=false
 # pyright: reportCallIssue=false, reportGeneralTypeIssues=false
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections.abc import Iterable, Mapping, Sequence
 
@@ -28,13 +27,12 @@ from banxopen.materials.text import MaterialsText
 
 _log = logging.getLogger(__name__)
 
-_SI_MASS_UNITS = ("SquareMeter", "CubicMeter", "Kilogram", "Meter", "Newton")
-"""The five units `MeasureManager.NewMassProperties` takes (area, volume, mass, length, force), by their NX names."""
+_Snapshot = tuple[list[BodyInfo], dict[BodyId, BodyMaterialAssignment]]
 
 
 class NxPartMaterialService:
-    """Normally built by `MaterialEngine.create`, which also checks the executors cover every side effect the rules
-    emit. `get_bodies` / `get_current_assignments` always rescan, per the port's contract."""
+    """Normally built by `MaterialEngine.create`. Reads come from one snapshot of the part, taken on first use after
+    `rescan()` or a write."""
 
     def __init__(
         self,
@@ -50,9 +48,10 @@ class NxPartMaterialService:
         self._display = display_materials
         self._physical = physical_materials
         self._text = text or MaterialsText.DEFAULT
-        self._libraries: tuple[MaterialLibrary, ...] = ()
+        self._by_id: dict[MaterialId, tuple[str, str]] = {}
+        self._by_name: dict[str, MaterialId] = {}
+        self._snapshot: _Snapshot | None = None
         self._executors: dict[str, SideEffectExecutor] = {}
-        # A clash is a wiring error: replacing one module's effect with another's would change Apply silently.
         for executor in executors:
             if executor.instruction_type in self._executors:
                 raise ValueError(
@@ -61,32 +60,54 @@ class NxPartMaterialService:
             self._executors[executor.instruction_type] = executor
 
     def set_resolution_libraries(self, libraries: Sequence[MaterialLibrary]) -> None:
-        self._libraries = tuple(libraries)
+        self._by_id = {}
+        self._by_name = {}
+        for library in libraries:
+            for material in library.materials:
+                self._by_id.setdefault(material.id, (library.file_path, material.name))
+                self._by_name.setdefault(material.name.upper(), material.id)
+        if self._snapshot is not None:
+            bodies, assignments = self._snapshot
+            self._snapshot = (
+                bodies,
+                {
+                    k: dataclasses.replace(a, resolved_material_id=self._resolve_by_name(a.material_name))
+                    for k, a in assignments.items()
+                },
+            )
 
     # ---- Reads ----
 
+    def rescan(self) -> None:
+        self._snapshot = None
+
     def get_bodies(self) -> list[BodyInfo]:
-        result: list[BodyInfo] = []
-        for body in self._resolver.refresh():
-            kind = self._classify(body)
-            result.append(
-                BodyInfo(BodyResolver.body_id(body), body.Name or "", kind, self._volume(body, kind), _attributes(body))
-            )
-        return result
+        return list(self._read()[0])
 
     def get_current_assignments(self) -> dict[BodyId, BodyMaterialAssignment]:
-        result: dict[BodyId, BodyMaterialAssignment] = {}
+        return dict(self._read()[1])
+
+    def _read(self) -> _Snapshot:
+        if self._snapshot is None:
+            self._snapshot = self._scan()
+        return self._snapshot
+
+    def _scan(self) -> _Snapshot:
+        bodies: list[BodyInfo] = []
+        assignments: dict[BodyId, BodyMaterialAssignment] = {}
         for body in self._resolver.refresh():
             body_id = BodyResolver.body_id(body)
+            bodies.append(BodyInfo(body_id, body.Name or "", self._classify(body), _attributes(body)))
             name = self._physical_material_name(body)
-            resolved = self._resolve_by_name(name) if name else None
-            result[body_id] = BodyMaterialAssignment(body_id, name, resolved, self._display_material(body))
-        return result
+            assignments[body_id] = BodyMaterialAssignment(
+                body_id, name, self._resolve_by_name(name), self._display_material(body)
+            )
+        return bodies, assignments
 
     # ---- Writes ----
 
     def apply_plan(self, plan: ExecutablePlan) -> OperationResult[PartChangeOutcome]:
-        # One apply is one batch: a declined load is asked about once here, not once per body.
+        self._snapshot = None
         self._physical.begin_batch()
         try:
             self._resolver.refresh()
@@ -97,8 +118,7 @@ class NxPartMaterialService:
 
         failed: dict[BodyId, str] = {}
         attempted = False
-        # Scope per plan, mark per body: one gesture is one Ctrl+Z, while a body that throws part-way rolls back
-        # only itself and the rest of the plan proceeds.
+        # One scope per plan (one Ctrl+Z), one per body (a failing body rolls back alone).
         with UndoScope(self._context.session, "Apply Material Assignment") as plan_undo:
             for assignment in plan.assignments:
                 body = self._resolver.resolve(assignment.body_id)
@@ -106,11 +126,10 @@ class NxPartMaterialService:
                     _log.warning("Skipped assignment for body '%s': body could not be resolved.", assignment.body_id)
                     failed[assignment.body_id] = self._text.body_not_resolved
                     continue
-                located = self._locate(assignment.material_id)
+                located = self._by_id.get(assignment.material_id)
                 if located is None:
                     _log.error(
-                        "Skipped assignment for body '%s': material '%s' not found in the resolution libraries "
-                        "(was set_resolution_libraries called with the library it came from?).",
+                        "Skipped assignment for body '%s': material '%s' is not in the resolution libraries.",
                         assignment.body_id,
                         assignment.material_id,
                     )
@@ -136,13 +155,7 @@ class NxPartMaterialService:
                             nx_error_detail(ex),
                         )
                         failed[assignment.body_id] = self._text.nx_failed_on_body(nx_error_detail(ex))
-                        continue  # body_undo rolls this body back
-                    _log.debug(
-                        "Body '%s': physical material '%s' written; %d side-effect(s) queued.",
-                        assignment.body_id,
-                        material_name,
-                        len(assignment.side_effects),
-                    )
+                        continue
                     for instruction in assignment.side_effects:
                         problem = self._run_side_effect(instruction, body)
                         if problem is not None:
@@ -150,55 +163,60 @@ class NxPartMaterialService:
                     body_undo.commit()
 
             if not attempted and plan.assignments:
-                # Left uncommitted, so the plan-wide scope unwinds anything that did land.
                 detail = self._text.apply_aborted(self._text.no_target_bodies_resolved)
                 return _failed(MaterialsCodes.APPLY_ABORTED, detail, failed)
             if attempted:
                 self._update_for_external_change("apply")
-            # A partial failure still commits: the bodies that succeeded are kept.
-            plan_undo.commit()
+            plan_undo.commit()  # a partial failure keeps the bodies that succeeded
 
         if failed:
             return _failed(MaterialsCodes.PARTIAL_FAILURE, self._text.partial_failure, failed)
         return OperationResult.success(PartChangeOutcome())
 
     def clear_material(self, body_ids: Sequence[BodyId]) -> OperationResult[PartChangeOutcome]:
+        self._snapshot = None
         try:
-            self._resolver.refresh()
+            bodies = self._resolver.refresh()
         except NXOpen.NXException as ex:
             _log.error("Failed to resolve bodies before clearing: %s", nx_error_detail(ex))
             detail = self._text.clear_aborted(NxDialogText.DEFAULT.nx_error(ex))
             return _failed(MaterialsCodes.CLEAR_ABORTED, detail, dict.fromkeys(body_ids, detail))
 
         failed: dict[BodyId, str] = {}
-        attempted = False
-        with UndoScope(self._context.session, "Clear Material") as clear_undo:
-            for body_id in body_ids:
-                body = self._resolver.resolve(body_id)
-                if body is None:
-                    _log.warning("Skipped clear for body '%s': body could not be resolved.", body_id)
-                    failed[body_id] = self._text.body_not_resolved
-                    continue
-                attempted = True
-                with UndoScope(self._context.session, f"Clear Material ({body_id})") as body_undo:
-                    try:
-                        self._remove_physical_material(body)
-                    except NXOpen.NXException as ex:
-                        _log.error(
-                            "Failed to remove physical material from body '%s': %s", body_id, nx_error_detail(ex)
-                        )
-                        failed[body_id] = self._text.nx_failed_on_body(nx_error_detail(ex))
-                    display = self._display.remove(body)
-                    if not display.ok:
-                        _log.error("Failed to remove display material from body '%s': %s", body_id, display.message)
-                        failed[body_id] = self._text.nx_failed_on_body(display.message or "")
-                    body_undo.commit()
-
-            if not attempted and body_ids:
+        targets: dict[int, tuple[BodyId, NXOpen.Body]] = {}
+        for body_id in body_ids:
+            body = self._resolver.resolve(body_id)
+            if body is None:
+                _log.warning("Skipped clear for body '%s': body could not be resolved.", body_id)
+                failed[body_id] = self._text.body_not_resolved
+            else:
+                targets[body.Tag] = (body_id, body)
+        if not targets:
+            if body_ids:
                 detail = self._text.clear_aborted(self._text.no_target_bodies_resolved)
                 return _failed(MaterialsCodes.CLEAR_ABORTED, detail, failed)
-            if attempted:
-                self._update_for_external_change("clear")
+            return OperationResult.success(PartChangeOutcome())
+
+        with UndoScope(self._context.session, "Clear Material") as clear_undo:
+            for material, cleared, kept in self._group_by_material(bodies, targets.keys()):
+                # UnassignAllObjects is the only removal that works, and it strips every body: the others get it back.
+                with UndoScope(self._context.session, f"Clear Material ({material.Name})") as group_undo:
+                    try:
+                        material.UnassignAllObjects()
+                        if kept:
+                            material.AssignObjects(kept)
+                    except NXOpen.NXException as ex:
+                        _log.error("Failed to remove physical material '%s': %s", material.Name, nx_error_detail(ex))
+                        for body in cleared:
+                            failed[targets[body.Tag][0]] = self._text.nx_failed_on_body(nx_error_detail(ex))
+                        continue
+                    group_undo.commit()
+            for body_id, body in targets.values():
+                display = self._display.remove(body)
+                if not display.ok:
+                    _log.error("Failed to remove display material from body '%s': %s", body_id, display.message)
+                    failed[body_id] = self._text.nx_failed_on_body(display.message or "")
+            self._update_for_external_change("clear")
             clear_undo.commit()
 
         if failed:
@@ -219,7 +237,6 @@ class NxPartMaterialService:
             try:
                 info = self._preferred_attribute()
                 if info is None:
-                    # Not on the part yet: created in its category, as the attribute template would have it.
                     info = NXOpen.NXObject.AttributeInformation()
                     info.Type = NXOpen.NXObject.AttributeType.String
                     info.Category = MaterialPartAttributes.CATEGORY
@@ -228,7 +245,7 @@ class NxPartMaterialService:
                     _log.info(
                         "Part attribute '%s / %s' did not exist; creating it.", MaterialPartAttributes.CATEGORY, title
                     )
-                # Modifying the attribute as read keeps its own title spelling, category and template link.
+                # Modifying the attribute as read keeps its title spelling, category and template link.
                 info.StringValue = name
                 part.SetUserAttribute(info, NXOpen.Update.Option.Later)
             except NXOpen.NXException as ex:
@@ -241,8 +258,7 @@ class NxPartMaterialService:
         return OperationResult.success()
 
     def _preferred_attribute(self) -> NXOpen.NXObject.AttributeInformation | None:
-        """The work part's String attribute titled `PREFERRED_MATERIAL`, case-insensitively. One in the Material
-        category wins over a same-titled one elsewhere. None when there is none or the part cannot be read."""
+        """The work part's String attribute titled `PREFERRED_MATERIAL`, preferring one in the Materials category."""
         try:
             attributes = _user_attributes(self._context.work_part, "work part")
         except NXOpen.NXException as ex:
@@ -260,75 +276,50 @@ class NxPartMaterialService:
     # ---- Helpers ----
 
     def _run_side_effect(self, instruction: SideEffectInstruction, body: NXOpen.Body) -> str | None:
-        """None on success, else a description of what went wrong."""
+        """None on success, else what went wrong."""
         instruction_type = instruction.instruction_type
         executor = self._executors.get(instruction_type)
         if executor is None:
-            # MaterialEngine refuses to start without an executor, so this means a hand-built service.
             _log.error("No executor registered for instruction type '%s'.", instruction_type)
             return f"no executor for '{instruction_type}'"
         result = executor.execute(instruction, body)
         if result.ok:
-            _log.debug("Side effect '%s' succeeded.", instruction_type)
             return None
         _log.error("Side effect '%s' failed: %s %s", instruction_type, result.error_code, result.message)
         return result.message or result.error_code or instruction_type
 
-    def _locate(self, material_id: MaterialId) -> tuple[str, str] | None:
-        """The library file path and NX name for a requested material. MaterialId is the library's own id, not the
-        name NX identifies materials by, and NX's LoadFromLibrary needs the on-disk MatML file."""
-        for library in self._libraries:
-            for material in library.materials:
-                if material.id == material_id:
-                    return library.file_path, material.name
-        return None
+    def _resolve_by_name(self, name: str | None) -> MaterialId | None:
+        return self._by_name.get(name.upper()) if name else None
 
-    def _resolve_by_name(self, name: str) -> MaterialId | None:
-        for library in self._libraries:
-            for material in library.materials:
-                if same_text(material.name, name):
-                    return material.id
-        return None
+    def _group_by_material(
+        self, bodies: Iterable[NXOpen.Body], target_tags: Iterable[int]
+    ) -> list[tuple[NXOpen.PhysicalMaterial, list[NXOpen.Body], list[NXOpen.Body]]]:
+        """(material, its target bodies, its other bodies) for each physical material on a target, in one pass."""
+        targets = set(target_tags)
+        materials = self._context.work_part.MaterialManager.PhysicalMaterials
+        groups: dict[int, tuple[NXOpen.PhysicalMaterial, list[NXOpen.Body], list[NXOpen.Body]]] = {}
+        for body in bodies:
+            material = _material_of(materials, body)
+            if material is not None:
+                _, cleared, kept = groups.setdefault(material.Tag, (material, [], []))
+                (cleared if body.Tag in targets else kept).append(body)
+        return [g for g in groups.values() if g[1]]
 
     def _classify(self, body: NXOpen.Body) -> BodyKind:
-        """Sheet metal first, through the sheet metal manager: NX sheet metal bodies are solids with a thickness, so
-        `IsSheetBody` alone labels them Solid and the body-type rule would refuse every sheet metal material on them."""
+        """Sheet metal first: NX reports sheet metal bodies as solids (`IsSheetBody` is false)."""
         try:
             if self._context.work_part.Features.SheetmetalManager.IsSheetmetalBody(body):
                 return BodyKind.SHEET_METAL
         except NXOpen.NXException:
-            pass  # not answerable for this body: fall through to the plain solid/sheet test
+            pass  # not answerable for this body: fall through to the solid/sheet test
         try:
             return BodyKind.SHEET if body.IsSheetBody else BodyKind.SOLID
         except NXOpen.NXException:
             return BodyKind.UNKNOWN
 
-    def _volume(self, body: NXOpen.Body, kind: BodyKind) -> float:
-        """The body's volume in m^3, through NXOpen's mass properties measurement (NXOpen.UF.Modl has no
-        AskMassProps3d in NX's Python). No rule reads it today, so it must never stop the bodies from being listed:
-        any failure is 0.0, logged."""
-        if kind not in (BodyKind.SOLID, BodyKind.SHEET_METAL):
-            return 0.0
-        part = self._context.work_part
-        try:
-            # Area, volume, mass, length, force: SI, so Volume comes back in m^3 whatever the part's units.
-            units = [part.UnitCollection.FindObject(name) for name in _SI_MASS_UNITS]
-            measure = part.MeasureManager.NewMassProperties(units, 0.99, [body])
-            try:
-                return float(measure.Volume)
-            finally:
-                measure.Dispose()
-        except Exception as ex:  # noqa: BLE001  (best effort: an unreadable volume must not block enumeration)
-            _log.debug("Volume of body '%s' could not be measured: %s", body.Name, ex)
-            return 0.0
-
     def _physical_material_name(self, body: NXOpen.Body) -> str | None:
-        try:
-            material = self._context.work_part.MaterialManager.PhysicalMaterials.AskMaterialOfObject(body)
-        except NXOpen.NXException:
-            return None  # a body with no physical material raises: the normal "unassigned" path
-        name = material.Name if material is not None else None
-        return name or None
+        material = _material_of(self._context.work_part.MaterialManager.PhysicalMaterials, body)
+        return (material.Name or None) if material is not None else None
 
     def _display_material(self, body: NXOpen.Body) -> DisplayMaterial | None:
         try:
@@ -341,50 +332,27 @@ class NxPartMaterialService:
         except NXOpen.NXException:
             return None
         except (AttributeError, TypeError, ValueError) as ex:
-            # The UF call shapes are unverified ports (uf_disp.py): one NX's Python does not have, or answers in
-            # another shape, must not stop the dialog from opening. Logged as a warning so it gets fixed.
+            # Unverified UF call shapes (see README): logged so a wrong one gets fixed, without blocking the dialog.
             _log.warning("Reading the display material of body '%s' failed (uf_disp call shape?): %r", body.Name, ex)
             return None
 
-    def _remove_physical_material(self, body: NXOpen.Body) -> None:
-        """Removes the physical material from `body` only. `UnassignAllObjects` is the only call that works, and it
-        strips every body sharing the material, so the siblings are gathered first and reassigned afterwards."""
-        materials = self._context.work_part.MaterialManager.PhysicalMaterials
-        try:
-            material = materials.AskMaterialOfObject(body)
-        except NXOpen.NXException:
-            return  # nothing assigned
-        if material is None:
-            return
-        siblings = [
-            other
-            for other in self._context.work_part.Bodies
-            if other.Tag != body.Tag and _has(materials, other, material)
-        ]
-        material.UnassignAllObjects()
-        if siblings:
-            material.AssignObjects(siblings)
-
     def _update_for_external_change(self, operation: str) -> None:
-        """Tools > Update > Update for External Change. Expressions reading material properties (density, mass) do
-        not refresh on their own, so this runs once after every apply or clear that touched a body, inside the caller's
-        undo scope. A failure is logged, not raised: the material changes themselves have landed."""
+        """Expressions reading material properties (density, mass) refresh only on Update for External Change."""
         try:
             self._context.work_part.Expressions.UpdateForExternalChange()
         except NXOpen.NXException as ex:
             _log.error("Update for external change after %s failed: %s", operation, nx_error_detail(ex))
 
 
-def _has(materials: NXOpen.PhysicalMaterialCollection, body: NXOpen.Body, material: NXOpen.PhysicalMaterial) -> bool:
+def _material_of(materials: NXOpen.PhysicalMaterialCollection, body: NXOpen.Body) -> NXOpen.PhysicalMaterial | None:
     try:
-        found = materials.AskMaterialOfObject(body)
+        return materials.AskMaterialOfObject(body)
     except NXOpen.NXException:
-        return False
-    return found is not None and found.Tag == material.Tag
+        return None  # a body with no physical material raises
 
 
 def _attributes(body: NXOpen.Body) -> Mapping[str, str]:
-    """The body's user attributes, title to string value. Best effort: a read failure must not block enumeration."""
+    """The body's user attributes, title to string value; empty when unreadable."""
     try:
         return {a.Title: a.StringValue or "" for a in _user_attributes(body, f"body '{body.Name}'")}
     except NXOpen.NXException as ex:
@@ -393,9 +361,7 @@ def _attributes(body: NXOpen.Body) -> Mapping[str, str]:
 
 
 def _user_attributes(owner: NXOpen.NXObject, what: str) -> list[NXOpen.NXObject.AttributeInformation]:
-    """`owner.GetUserAttributes()` without its None entries. NX's Python binding can return None in that list, though
-    the API reference does not say so; Siemens' own sample skips them (UGOPEN/SampleNXOpenApplications/Python/Routing/
-    Routing_MaximumHeight_DesignRule.py). A None entry carries no title or value, so nothing is lost by skipping it."""
+    """`owner.GetUserAttributes()` without the None entries NX can return (see README)."""
     attributes = list(owner.GetUserAttributes())
     present = [a for a in attributes if a is not None]
     if len(present) != len(attributes):

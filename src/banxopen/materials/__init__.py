@@ -59,6 +59,7 @@ from banxopen.materials.model.materials import (
     MaterialLibraryReference,
     MaterialPropertyValue,
     Rgb,
+    same_text,
 )
 from banxopen.materials.text import MaterialsText
 
@@ -117,4 +118,5 @@ __all__ = [
     "VerdictStatus",
     "__version__",
     "build_category_tree",
+    "same_text",
 ]
