@@ -9,13 +9,12 @@ Rgb = tuple[int, int, int]
 """An RGB colour as 0-255 components."""
 
 SORT_LAST = 2_147_483_647
-"""Sort order of a category with none of its own (C#'s int.MaxValue), so ordered categories come first."""
+"""Sort order of a category with none of its own, so ordered categories come first."""
 
 
 def parse_invariant_float(raw: str | None) -> float | None:
-    """A number written in the invariant culture (`7.872`, `1e-3`, `NaN`), or None. Matches C#'s
-    `double.TryParse(..., NumberStyles.Float, InvariantCulture)`: surrounding whitespace is allowed, Python-only forms
-    such as `1_000` are not."""
+    """A number written in the invariant culture (`7.872`, `1e-3`, `NaN`), or None. Surrounding whitespace is allowed;
+    Python-only forms such as `1_000` are not."""
     if raw is None or "_" in raw:
         return None
     try:

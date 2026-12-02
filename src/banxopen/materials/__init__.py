@@ -10,6 +10,7 @@ NX wiring is in `banxopen.materials.nx`.
 
 from __future__ import annotations
 
+from banxopen.materials.attributes import MaterialPartAttributes
 from banxopen.materials.codes import MaterialsCodes
 from banxopen.materials.core.assignment.part_materials import PartChangeOutcome, PartMaterialService
 from banxopen.materials.core.assignment.pipeline import AssignmentPlanFinalizer, MaterialAssignmentPlanner
@@ -58,6 +59,7 @@ from banxopen.materials.model.materials import (
     MaterialLibraryReference,
     MaterialPropertyValue,
     Rgb,
+    same_text,
 )
 from banxopen.materials.text import MaterialsText
 
@@ -96,6 +98,7 @@ __all__ = [
     "MaterialLibraryReference",
     "MaterialLibraryRepository",
     "MaterialLibraryRulesError",
+    "MaterialPartAttributes",
     "MaterialPropertyValue",
     "MaterialRuleModule",
     "MaterialRuleOrder",
@@ -115,4 +118,5 @@ __all__ = [
     "VerdictStatus",
     "__version__",
     "build_category_tree",
+    "same_text",
 ]

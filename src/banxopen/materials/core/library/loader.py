@@ -35,6 +35,10 @@ class CachingMaterialLibraryLoader:
         return library
 
 
-def _image_path(bmp_directory: Path, material_name: str) -> str:
-    candidate = bmp_directory / f"{material_name}.bmp"
-    return str(candidate if candidate.is_file() else bmp_directory / "default.bmp")
+def _image_path(bmp_directory: Path, material_name: str) -> str | None:
+    """The material's own BMP, else the library's default.bmp, else None: a path is only given when the file exists, so
+    a dialog never hands NX a bitmap it cannot load."""
+    for candidate in (bmp_directory / f"{material_name}.bmp", bmp_directory / "default.bmp"):
+        if candidate.is_file():
+            return str(candidate)
+    return None

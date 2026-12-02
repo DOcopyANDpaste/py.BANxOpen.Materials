@@ -1,7 +1,5 @@
 """Reads and writes a body's display/coating material, and executes ASSIGN_DISPLAY_MATERIAL instructions."""
 
-# NX 2412's Python stubs declare instance methods without `self`, type enum members as int and give collections
-# no __iter__; these rules would only report those stub defects here. Everything else is still checked.
 # pyright: reportAttributeAccessIssue=false, reportArgumentType=false, reportReturnType=false
 # pyright: reportCallIssue=false, reportGeneralTypeIssues=false
 
@@ -17,23 +15,15 @@ from banxopen.foundation.nx import BodyResolver, NxSessionContext, nx_error_code
 from banxopen.materials.codes import MaterialsCodes
 from banxopen.materials.core.assignment.planning import SideEffectInstruction
 from banxopen.materials.core.rules.display import SyncCoatingDisplayMaterialEffectRule as Sync
+from banxopen.materials.core.rules.display import is_no_display_material
 from banxopen.materials.nx_adapters import uf_disp
 
 _log = logging.getLogger(__name__)
 
 
 class DisplayMaterialHelper:
-    """Finds the named display material in the part (creating it if missing), assigns it to the body, and colours the
-    body to match the coating.
-
-    The colour half is not what it looks like: NX has NO API to set a display material's colour (a Studio material's
-    appearance comes from its own definition). NX's own sample code colours a coating by assigning the display
-    material AND setting `Body.Color` to the nearest entry in the colour table, which is what this does. The mapping is
-    lossy on purpose: the colour read back will not equal the coating RGB written.
-
-    No undo handling here: the part material service calls this inside the per-body undo scope, and an undo mark
-    captures these UF calls like any other change.
-    """
+    """Assigns the named display material (creating it if missing) and sets `Body.Color` to the nearest palette colour:
+    NX has no API to colour a display material (see README). Runs inside the caller's undo scope."""
 
     def __init__(self, context: NxSessionContext) -> None:
         self._context = context
@@ -48,7 +38,6 @@ class DisplayMaterialHelper:
                 MaterialsCodes.UNSUPPORTED_INSTRUCTION,
                 f"DisplayMaterialHelper cannot execute instruction type '{instruction.instruction_type}'.",
             )
-        # The data bag's shape is a contract with the rule that produced it, so it is validated, not trusted.
         name = instruction.data.get(Sync.DISPLAY_MATERIAL_NAME_KEY)
         if not isinstance(name, str) or not name.strip():
             return OperationResult.fail(
@@ -61,6 +50,9 @@ class DisplayMaterialHelper:
                 MaterialsCodes.MALFORMED_INSTRUCTION, f"'{Sync.RGB_KEY}' is missing or not three numbers."
             )
         used_default = instruction.data.get(Sync.USED_DEFAULT_KEY) is True
+
+        if is_no_display_material(name):
+            return self._apply_none(body, name, used_default)
 
         try:
             uf = self._context.uf
@@ -89,6 +81,24 @@ class DisplayMaterialHelper:
             )
         return OperationResult.success()
 
+    def _apply_none(self, body: NXOpen.Body, name: str, used_default: bool) -> OperationResult[None]:
+        """NX's "None": no display material is created. One the body already has is cleared; none, nothing to do."""
+        try:
+            uf = self._context.uf
+            if uf_disp.body_display_material(uf, body.Tag) is not None:
+                uf_disp.remove_material_assignment(uf, body.Tag)
+                body.RedisplayObject()
+        except NXOpen.NXException as ex:
+            _log.error("Failed to clear display material: %s", nx_error_detail(ex))
+            return OperationResult.fail(nx_error_code(ex), nx_error_detail(ex))
+        if used_default:
+            _log.warning(
+                "Body '%s': material has no coating properties defined — display material left as '%s'.",
+                BodyResolver.body_id(body),
+                name,
+            )
+        return OperationResult.success()
+
     def remove(self, body: NXOpen.Body) -> OperationResult[None]:
         """Clears whatever display material is on `body`. Not instruction-driven: clearing bypasses the planner."""
         try:
@@ -109,6 +119,5 @@ def _is_rgb(value: object) -> bool:
 
 
 def _unit_rgb(rgb: Sequence[float]) -> list[float]:
-    """UF_DISP_rgb_model wants 0-1. Coating tables have been seen giving either 0-1 or 0-255 with nothing declaring
-    which, so the range is inferred, the same defensive normalisation as the NX reference code."""
+    """0-1, as UF_DISP_rgb_model wants. Coating tables give 0-1 or 0-255 undeclared, so the range is inferred."""
     return [c / 255.0 for c in rgb] if any(c > 1.0 for c in rgb) else [float(c) for c in rgb]

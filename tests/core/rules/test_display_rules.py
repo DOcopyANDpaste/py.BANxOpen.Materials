@@ -5,13 +5,14 @@ from banxopen.materials import BodyMaterialAssignment, DisplayMaterial, Material
 from banxopen.materials.core.rules.display import (
     SyncCoatingDisplayMaterialEffectRule,
     ValidateCoatingDisplayMaterialRule,
+    is_no_display_material,
 )
 
 from builders import context, make_material
 
 MATERIAL_NAME_PROPERTY = "CoatingStudioMaterialName"
 COLOR_PROPERTY = "CoatingVisualizationColor"
-DEFAULT_NAME = "TODO_DEFAULT_DISPLAY_MATERIAL_NAME"
+DEFAULT_NAME = "NONE"
 DEFAULT_RGB = (0.7, 0.7, 0.7)
 
 
@@ -66,6 +67,16 @@ def test_generate_effects_no_coating_properties_at_all_falls_back_to_default():
 
     assert effect.data["DisplayMaterialName"] == DEFAULT_NAME
     assert effect.data["UsedDefault"] is True
+
+
+def test_the_default_name_means_no_display_material_case_insensitively():
+    assert is_no_display_material(DEFAULT_NAME)
+    assert is_no_display_material("None")
+    assert not is_no_display_material("Chrome")
+
+
+def test_a_material_without_coating_gets_an_instruction_the_executor_reads_as_no_display_material():
+    assert is_no_display_material(sync().data["DisplayMaterialName"])
 
 
 # ---- ValidateCoatingDisplayMaterialRuleTests ----

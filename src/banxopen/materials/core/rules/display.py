@@ -27,10 +27,11 @@ from banxopen.materials.text import MaterialsText
 
 MATERIAL_NAME_PROPERTY: Final = "CoatingStudioMaterialName"
 COLOR_PROPERTY: Final = "CoatingVisualizationColor"
-DEFAULT_DISPLAY_MATERIAL_NAME: Final = "TODO_DEFAULT_DISPLAY_MATERIAL_NAME"
-"""Fallback display material when a material's MatML defines no coating. Placeholder carried from C#: replace."""
+DEFAULT_DISPLAY_MATERIAL_NAME: Final = "NONE"
+"""Display material for a material whose MatML defines no coating: NX's "None", meaning no display material. It is
+never created in the part; the executor clears any display material the body has instead."""
 DEFAULT_DISPLAY_MATERIAL_RGB: Final = (0.7, 0.7, 0.7)
-"""Fallback colour (0-1) paired with the default name. Placeholder carried from C#: replace."""
+"""Colour (0-1) sent with the default name to keep the instruction's shape. Not applied: "None" sets no colour."""
 
 _COLOR_TOLERANCE = 1.0 / 255.0
 
@@ -39,6 +40,11 @@ NormalizedRgb = tuple[float, float, float]
 
 def _find_property(material: Material, name: str) -> MaterialPropertyValue | None:
     return next((p for p in material.properties if same_text(p.name, name)), None)
+
+
+def is_no_display_material(name: str) -> bool:
+    """True for the default name, which stands for NX's "None": no display material is created or assigned."""
+    return same_text(name, DEFAULT_DISPLAY_MATERIAL_NAME)
 
 
 def coating_display_material_name(material: Material) -> str | None:
@@ -51,7 +57,7 @@ def coating_display_material_name(material: Material) -> str | None:
 def coating_rgb(material: Material) -> NormalizedRgb | None:
     """The coating colour normalised to 0-1, or None unless the property parses into exactly 3 valid components.
 
-    NOTE (carried from C#): the source scale is not confirmed, so each component is auto-detected: above 1 is taken as
+    The source scale is not confirmed, so each component is auto-detected: above 1 is taken as
     0-255 and divided by 255, within [0, 1] as already normalised. A raw value of exactly 1 therefore reads as full
     intensity.
     """
