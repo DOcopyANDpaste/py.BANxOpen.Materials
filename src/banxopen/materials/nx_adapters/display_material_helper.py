@@ -15,6 +15,7 @@ from banxopen.foundation.nx import BodyResolver, NxSessionContext, nx_error_code
 from banxopen.materials.codes import MaterialsCodes
 from banxopen.materials.core.assignment.planning import SideEffectInstruction
 from banxopen.materials.core.rules.display import SyncCoatingDisplayMaterialEffectRule as Sync
+from banxopen.materials.core.rules.display import is_no_display_material
 from banxopen.materials.nx_adapters import uf_disp
 
 _log = logging.getLogger(__name__)
@@ -50,6 +51,9 @@ class DisplayMaterialHelper:
             )
         used_default = instruction.data.get(Sync.USED_DEFAULT_KEY) is True
 
+        if is_no_display_material(name):
+            return self._apply_none(body, name, used_default)
+
         try:
             uf = self._context.uf
             material_tag = uf_disp.find_material_in_part(uf, self._context.work_part.Tag, name)
@@ -74,6 +78,24 @@ class DisplayMaterialHelper:
         else:
             _log.info(
                 "Body '%s': assigned display material '%s' (tag %s).", BodyResolver.body_id(body), name, material_tag
+            )
+        return OperationResult.success()
+
+    def _apply_none(self, body: NXOpen.Body, name: str, used_default: bool) -> OperationResult[None]:
+        """NX's "None": no display material is created. One the body already has is cleared; none, nothing to do."""
+        try:
+            uf = self._context.uf
+            if uf_disp.body_display_material(uf, body.Tag) is not None:
+                uf_disp.remove_material_assignment(uf, body.Tag)
+                body.RedisplayObject()
+        except NXOpen.NXException as ex:
+            _log.error("Failed to clear display material: %s", nx_error_detail(ex))
+            return OperationResult.fail(nx_error_code(ex), nx_error_detail(ex))
+        if used_default:
+            _log.warning(
+                "Body '%s': material has no coating properties defined — display material left as '%s'.",
+                BodyResolver.body_id(body),
+                name,
             )
         return OperationResult.success()
 

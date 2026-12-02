@@ -25,6 +25,7 @@ All notable changes to the public API (`banxopen.materials`, `banxopen.materials
 - **Breaking:** `PartMaterialService` has two new methods, `get_preferred_material()` and `set_preferred_material(name)`, so every implementation and test fake must add them. `NxPartMaterialService` implements both.
 
 ### Fixed
+- Assigning a material without coating data failed with "the material was assigned, but a follow-up step failed: NX 1105049: The specified filename is invalid." The display-material step tried to create a display material named after the placeholder `TODO_DEFAULT_DISPLAY_MATERIAL_NAME`. The default is now `"NONE"` (`DEFAULT_DISPLAY_MATERIAL_NAME`, checked by `is_no_display_material`): NX's "None", so no display material is created. A display material the body already has is cleared, and the body colour is left alone.
 - Listing the part's bodies raised `AttributeError: 'NoneType' object has no attribute 'Title'`, which stopped the Material Assignment dialog from opening. NX's Python binding can return `None` entries from `GetUserAttributes()`, and both readers (body attributes, and the preferred-material part attribute) read `.Title` off every entry. They now skip `None` entries, as Siemens' Python samples do, and log a warning with how many were skipped.
 - `Material.image_path` is `None` when neither `BMPs/<material>.bmp` nor `BMPs/default.bmp` exists. It pointed at `default.bmp` whether or not that file was there, and NX shows "unable to load bitmap" for a missing file.
 
