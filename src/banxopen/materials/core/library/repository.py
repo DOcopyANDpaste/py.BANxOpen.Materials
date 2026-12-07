@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Protocol
+from typing import Final, Protocol
 
+from banxopen.foundation import find_config_root
 from banxopen.materials.model.materials import MaterialLibraryId, MaterialLibraryReference
 
 _log = logging.getLogger(__name__)
+
+MATERIALS_FOLDER: Final = "MATERIALS"
 
 
 class MaterialLibraryRepository(Protocol):
@@ -25,13 +28,12 @@ class FileSystemMaterialLibraryRepository:
     """Scans a root directory for `*.xml` files: one `MaterialLibraryReference` per file, keyed by file name without
     extension. Pure file system, no NXOpen.
 
-    The root is the material library folder: `%UGII_CUSTOMER_DIR%\\MATERIALS` when it exists, otherwise
-    `%UGII_BASE_DIR%\\MATERIALS`. Library-wide settings such as the sheet metal library rules file live there too, so
-    every tool reading these libraries reads the same settings.
+    The root is found as every BANxOpen configuration is (`default_root_directory`). Library-wide settings such as the
+    sheet metal library rules file live there too, so every tool reading these libraries reads the same settings.
     """
 
     def __init__(self, root_directory: str | os.PathLike[str] | None = None) -> None:
-        self._root = Path(root_directory) if root_directory is not None else _default_root_directory()
+        self._root = Path(root_directory) if root_directory is not None else default_root_directory()
         self._paths_by_id: dict[MaterialLibraryId, Path] | None = None
 
     @property
@@ -62,14 +64,32 @@ class FileSystemMaterialLibraryRepository:
         return path.read_text(encoding="utf-8-sig")
 
 
-def _default_root_directory() -> Path:
-    # A customer-authored folder takes precedence when both exist.
-    customer_dir = os.environ.get("UGII_CUSTOMER_DIR")
-    if customer_dir:
-        candidate = Path(customer_dir) / "MATERIALS"
-        if candidate.is_dir():
-            return candidate
-    base_dir = os.environ.get("UGII_BASE_DIR")
+def default_root_directory(environ: Mapping[str, str] | None = None) -> Path:
+    """The material library folder: the first `MATERIALS` folder holding a library (`*.xml`) under `UGII_USER_DIR`,
+    then `UGII_GROUP_DIR`, then `UGII_SITE_DIR`, the order every BANxOpen configuration is found in (Foundation's
+    `find_config_root`). When none has one, NX's own `<UGII_BASE_DIR>/MATERIALS`, with a warning naming where it
+    looked. Raises RuntimeError when UGII_BASE_DIR is not set either."""
+    env = os.environ if environ is None else environ
+    found = find_config_root(MATERIALS_FOLDER, _holds_a_library, env)
+    if found.root is not None:
+        _log.info("Material library folder: %s", found.root)
+        return found.root
+    base_dir = env.get("UGII_BASE_DIR", "").strip()
     if not base_dir:
-        raise RuntimeError("UGII_BASE_DIR is not set — cannot resolve the material library directory.")
-    return Path(base_dir) / "MATERIALS"
+        raise RuntimeError(
+            f"No {MATERIALS_FOLDER} folder with a material library in {'; '.join(found.attempted)}, and UGII_BASE_DIR "
+            "is not set, so NX's own material library folder cannot be used either."
+        )
+    fallback = Path(base_dir) / MATERIALS_FOLDER
+    _log.warning(
+        "No %s folder with a material library under UGII_USER_DIR, UGII_GROUP_DIR or UGII_SITE_DIR (looked in: %s); "
+        "using NX's own: %s",
+        MATERIALS_FOLDER,
+        "; ".join(found.attempted),
+        fallback,
+    )
+    return fallback
+
+
+def _holds_a_library(folder: Path) -> bool:
+    return folder.is_dir() and any(p.is_file() and p.suffix.lower() == ".xml" for p in folder.iterdir())

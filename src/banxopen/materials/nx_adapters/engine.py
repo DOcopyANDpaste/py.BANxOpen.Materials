@@ -66,9 +66,10 @@ class MaterialEngine:
         confirm_load: Callable[[str], bool] | None = None,
         text: MaterialsText | None = None,
     ) -> OperationResult[MaterialEngine]:
-        """`domain_modules` are the feature domains' modules (e.g. SheetMetal's). `library_root` defaults to the NX
-        material library folder. `confirm_load` asks before the slow load of a material from NX's own library; it
-        defaults to an NX message box."""
+        """`domain_modules` are the feature domains' modules (e.g. SheetMetal's). `library_root` defaults to the first
+        MATERIALS folder under the user, group or site directory, else NX's own (`default_root_directory`).
+        `confirm_load` asks before the slow load of a material from NX's own library; it defaults to an NX message
+        box."""
         text = text or MaterialsText.DEFAULT
         try:
             repository = FileSystemMaterialLibraryRepository(library_root)

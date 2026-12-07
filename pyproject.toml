@@ -3,7 +3,7 @@ name = "banxopen-materials"
 description = "BANxOpen Materials: material libraries, the material rule engine, and material assignment in NX."
 dynamic = ["version"]
 requires-python = "==3.12.*"          # must match the NX embedded Python (3.12)
-dependencies = ["banxopen-foundation>=1.0.1"]
+dependencies = ["banxopen-foundation>=1.0,<2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov", "ruff", "pyright", "import-linter", "pre-commit"]

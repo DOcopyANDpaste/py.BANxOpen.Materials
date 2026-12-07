@@ -142,19 +142,48 @@ def test_list_available_libraries_missing_directory_warns_and_returns_empty(tmp_
     assert "not found" in caplog.text
 
 
-def test_default_root_prefers_the_customer_materials_folder(tmp_path: Path, monkeypatch):
-    (tmp_path / "customer" / "MATERIALS").mkdir(parents=True)
-    monkeypatch.setenv("UGII_CUSTOMER_DIR", str(tmp_path / "customer"))
+def _config_dirs(tmp_path: Path, monkeypatch, *with_library: str) -> None:
+    """A user, group and site directory; the named ones hold a MATERIALS folder with a library in it."""
+    for variable in ("UGII_USER_DIR", "UGII_GROUP_DIR", "UGII_SITE_DIR"):
+        directory = tmp_path / variable
+        (directory / "MATERIALS").mkdir(parents=True)
+        if variable in with_library:
+            (directory / "MATERIALS" / "metric.xml").write_text("<MatML_Doc/>", encoding="utf-8")
+        monkeypatch.setenv(variable, str(directory))
     monkeypatch.setenv("UGII_BASE_DIR", str(tmp_path / "base"))
 
-    assert FileSystemMaterialLibraryRepository().root_directory == tmp_path / "customer" / "MATERIALS"
+
+def test_default_root_is_found_like_every_other_config_user_directory_first(tmp_path: Path, monkeypatch):
+    _config_dirs(tmp_path, monkeypatch, "UGII_USER_DIR", "UGII_GROUP_DIR", "UGII_SITE_DIR")
+    assert FileSystemMaterialLibraryRepository().root_directory == tmp_path / "UGII_USER_DIR" / "MATERIALS"
 
 
-def test_default_root_falls_back_to_the_base_materials_folder(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("UGII_CUSTOMER_DIR", str(tmp_path / "no-materials-here"))
-    monkeypatch.setenv("UGII_BASE_DIR", str(tmp_path / "base"))
+def test_default_root_then_group_then_site(tmp_path: Path, monkeypatch):
+    _config_dirs(tmp_path, monkeypatch, "UGII_GROUP_DIR", "UGII_SITE_DIR")
+    assert FileSystemMaterialLibraryRepository().root_directory == tmp_path / "UGII_GROUP_DIR" / "MATERIALS"
+    _config_dirs(tmp_path / "again", monkeypatch, "UGII_SITE_DIR")
+    assert FileSystemMaterialLibraryRepository().root_directory == tmp_path / "again" / "UGII_SITE_DIR" / "MATERIALS"
 
-    assert FileSystemMaterialLibraryRepository().root_directory == tmp_path / "base" / "MATERIALS"
+
+def test_a_materials_folder_without_a_library_does_not_count(tmp_path: Path, monkeypatch):
+    _config_dirs(tmp_path, monkeypatch, "UGII_SITE_DIR")  # user and group have empty MATERIALS folders
+    assert FileSystemMaterialLibraryRepository().root_directory == tmp_path / "UGII_SITE_DIR" / "MATERIALS"
+
+
+def test_default_root_falls_back_to_nx_own_folder_and_says_where_it_looked(tmp_path: Path, monkeypatch, caplog):
+    _config_dirs(tmp_path, monkeypatch)
+    monkeypatch.delenv("UGII_GROUP_DIR")
+    with caplog.at_level("WARNING"):
+        root = FileSystemMaterialLibraryRepository().root_directory
+    assert root == tmp_path / "base" / "MATERIALS"
+    assert "UGII_GROUP_DIR (not set)" in caplog.text and str(tmp_path / "UGII_USER_DIR" / "MATERIALS") in caplog.text
+
+
+def test_no_config_folder_and_no_nx_folder_is_an_error_naming_where_it_looked(tmp_path: Path, monkeypatch):
+    for variable in ("UGII_USER_DIR", "UGII_GROUP_DIR", "UGII_SITE_DIR", "UGII_BASE_DIR"):
+        monkeypatch.delenv(variable, raising=False)
+    with pytest.raises(RuntimeError, match=r"UGII_USER_DIR \(not set\)"):
+        FileSystemMaterialLibraryRepository()
 
 
 # ---- MaterialLibraryParserTests ----

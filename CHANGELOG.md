@@ -2,7 +2,14 @@
 
 All notable changes to the public API (`banxopen.materials`, `banxopen.materials.nx`). Versioning is semantic, measured on the public API.
 
-## [Unreleased]
+## [1.0.0] - Unreleased (first release to users)
+
+The first release of BANxOpen Materials to users, shipped with the Material Assignment tool. From here on, versions follow semantic versioning measured on the public API.
+
+### Changed in this release
+- **The material library folder is found like every other BANxOpen configuration:** the first `MATERIALS` folder holding a library (`*.xml`) under `UGII_USER_DIR`, then `UGII_GROUP_DIR`, then `UGII_SITE_DIR` (Foundation's `find_config_root`). When none has one, NX's own `UGII_BASE_DIR\MATERIALS`, with a warning naming where it looked. `UGII_CUSTOMER_DIR` is no longer read. The library rules file lives in that folder, so it follows. The folder chosen is logged at info level.
+- `banxopen.materials.nx` imports its names directly instead of resolving them lazily; tests import it, and every NX module, under Foundation's `fake_nxopen`.
+
 
 ### Added
 - `MaterialAssignmentService.rescan()` and `PartMaterialService.rescan()`. Reads now come from one snapshot of the part, taken on first use after `rescan()` or a write, so one gesture scans the part once rather than twice per `plan`/`apply`/`clear` call.
@@ -29,13 +36,17 @@ All notable changes to the public API (`banxopen.materials`, `banxopen.materials
 - Listing the part's bodies raised `AttributeError: 'NoneType' object has no attribute 'Title'`, which stopped the Material Assignment dialog from opening. NX's Python binding can return `None` entries from `GetUserAttributes()`, and both readers (body attributes, and the preferred-material part attribute) read `.Title` off every entry. They now skip `None` entries, as Siemens' Python samples do, and log a warning with how many were skipped.
 - `Material.image_path` is `None` when neither `BMPs/<material>.bmp` nor `BMPs/default.bmp` exists. It pointed at `default.bmp` whether or not that file was there, and NX shows "unable to load bitmap" for a missing file.
 
-## [1.0.0] - 2026-10-28
+## Pre-release history
 
-### Added
+Development versions before the first release to users; kept for reference.
+
+### Pre-release 1.0.0 - 2026-10-28
+
+#### Added
 - Python port of C# BANxOpen.Materials for NX 2412 (CPython 3.11).
 - `MaterialAssignmentService` (`MaterialEngine.service`), the per-gesture operations for tools: list/load libraries, category tree, plan with per-body verdicts, apply and clear with per-body reports.
 - `PartChangeOutcome`: per-body failure reasons from the part service.
 - `MaterialsText` per-body reason wording, part of it moved from the Material Assignment dialog.
 
-### Requires
+#### Requires
 - banxopen-foundation >= 1.0.1 (typed package marker).

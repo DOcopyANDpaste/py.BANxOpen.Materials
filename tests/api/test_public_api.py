@@ -6,8 +6,10 @@ from __future__ import annotations
 import importlib
 import inspect
 
+import pytest
+
 import banxopen.materials as api
-import banxopen.materials.nx as nx
+from banxopen.foundation.testing import fake_nxopen
 
 
 def test_pure_api_names_are_pinned():
@@ -75,19 +77,31 @@ def test_pure_api_names_are_pinned():
     }
 
 
-def test_nx_api_names_are_pinned():
-    assert set(nx.__all__) == {
-        "DisplayMaterialHelper",
-        "MaterialEngine",
-        "NxMaterialRuleModule",
-        "NxPartMaterialService",
-        "SideEffectExecutor",
-    }
+def test_nx_api_names_are_pinned_and_each_exists():
+    with fake_nxopen():
+        nx = importlib.import_module("banxopen.materials.nx")
+        assert set(nx.__all__) == {
+            "DisplayMaterialHelper",
+            "MaterialEngine",
+            "NxMaterialRuleModule",
+            "NxPartMaterialService",
+            "SideEffectExecutor",
+        }
+        assert all(hasattr(nx, name) for name in nx.__all__)
 
 
-def test_public_packages_import_without_nx():
-    for module in ("banxopen.materials", "banxopen.materials.nx"):
-        importlib.import_module(module)
+def test_the_pure_api_imports_without_nx():
+    importlib.import_module("banxopen.materials")
+
+
+@pytest.mark.parametrize(
+    "module",
+    ["display_material_helper", "engine", "part_material_service", "physical_material_source", "ports", "uf_disp"],
+)
+def test_every_nx_module_imports(module: str):
+    """Under the NXOpen stand-in: catches a wrong import name without NX."""
+    with fake_nxopen():
+        importlib.import_module(f"banxopen.materials.nx_adapters.{module}")
 
 
 def test_service_gestures_are_pinned():

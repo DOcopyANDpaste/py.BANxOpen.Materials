@@ -76,7 +76,8 @@ def test_the_default_name_means_no_display_material_case_insensitively():
 
 
 def test_a_material_without_coating_gets_an_instruction_the_executor_reads_as_no_display_material():
-    assert is_no_display_material(sync().data["DisplayMaterialName"])
+    name = sync().data["DisplayMaterialName"]
+    assert isinstance(name, str) and is_no_display_material(name)
 
 
 # ---- ValidateCoatingDisplayMaterialRuleTests ----
