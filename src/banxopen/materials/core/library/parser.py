@@ -86,22 +86,24 @@ def _parse_material(
         for value in (_parse_property_value(p, property_details) for p in bulk.findall("PropertyData"))
         if value is not None
     )
-    description = next(
-        (
-            (_text(a) or "").strip()
-            for a in bulk.findall("Annotation")
-            if (a.get("name") or "").upper() == "DESCRIPTION"
-        ),
-        None,
-    )
     return Material(
         id=material_id,
         library_id=library_id,
         name=name,
         category=category,
         properties=properties,
-        description=description or None,
+        description=_description(bulk),
     )
+
+
+def _description(bulk: ET.Element) -> str | None:
+    """NX writes it as `<PropertyData property="Description"><Data>`; generic MatML as `<Annotation
+    name="Description">`. The first non-blank one, PropertyData first."""
+    candidates = [
+        _text(p.find("Data")) for p in bulk.findall("PropertyData") if _key(p.get("property") or "") == "DESCRIPTION"
+    ]
+    candidates += [_text(a) for a in bulk.findall("Annotation") if _key(a.get("name") or "") == "DESCRIPTION"]
+    return next((text.strip() for text in candidates if text and text.strip()), None)
 
 
 def _inline_category(class_element: ET.Element | None) -> MaterialCategory | None:

@@ -260,6 +260,38 @@ def test_parse_reads_description_annotation_when_present():
     assert material(library, "ABS Plastic").description is None
 
 
+def _bulk(*children: str) -> str:
+    bulk = f"<BulkDetails><Name>Aluminium</Name>{''.join(children)}</BulkDetails>"
+    return f"<MatML_Doc><Material>{bulk}</Material></MatML_Doc>"
+
+
+def _nx_description(value: str) -> str:
+    return f'<PropertyData property="Description"><Data format="string">{value}</Data></PropertyData>'
+
+
+def test_parse_reads_the_description_nx_writes_as_property_data():
+    """NX's own libraries: `<PropertyData property="Description">`, not an Annotation."""
+    xml = _bulk("<Class><Name>BA Default Material</Name></Class>", _nx_description(" BA Default Material "))
+
+    (only,) = MatmlParser().parse(MaterialLibraryId("x"), "x", xml).materials
+
+    assert only.description == "BA Default Material"
+
+
+@pytest.mark.parametrize(
+    ("children", "expected"),
+    [
+        ((_nx_description("From NX"), '<Annotation name="Description">From MatML</Annotation>'), "From NX"),
+        ((_nx_description("  "), '<Annotation name="Description">From MatML</Annotation>'), "From MatML"),
+        ((_nx_description(""),), None),
+    ],
+)
+def test_parse_takes_the_first_non_blank_description(children: tuple[str, ...], expected: str | None):
+    (only,) = MatmlParser().parse(MaterialLibraryId("x"), "x", _bulk(*children)).materials
+
+    assert only.description == expected
+
+
 def test_parse_passes_through_english_units_without_conversion():
     (aluminum,) = parse_fixture("sample-english-library.xml", "english").materials
     (density,) = [p for p in aluminum.properties if p.name == "Density"]

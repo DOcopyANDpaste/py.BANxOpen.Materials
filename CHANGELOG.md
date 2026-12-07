@@ -10,6 +10,9 @@ The first release of BANxOpen Materials to users, shipped with the Material Assi
 - **The material library folder is found like every other BANxOpen configuration:** the first `MATERIALS` folder holding a library (`*.xml`) under `UGII_USER_DIR`, then `UGII_GROUP_DIR`, then `UGII_SITE_DIR` (Foundation's `find_config_root`). When none has one, NX's own `UGII_BASE_DIR\MATERIALS`, with a warning naming where it looked. `UGII_CUSTOMER_DIR` is no longer read. The library rules file lives in that folder, so it follows. The folder chosen is logged at info level.
 - `banxopen.materials.nx` imports its names directly instead of resolving them lazily; tests import it, and every NX module, under Foundation's `fake_nxopen`.
 
+### Fixed in this release
+- **A material's description is read where NX writes it:** `<PropertyData property="Description">`. Before, only MatML's `<Annotation name="Description">` was read, so materials from NX's own libraries had no description. That form is still read, as a fallback; the first non-blank one wins.
+
 
 ### Added
 - `MaterialAssignmentService.rescan()` and `PartMaterialService.rescan()`. Reads now come from one snapshot of the part, taken on first use after `rescan()` or a write, so one gesture scans the part once rather than twice per `plan`/`apply`/`clear` call.
