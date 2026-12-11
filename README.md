@@ -70,7 +70,7 @@ Confirm these with `scripts/smoke_materials.py` and then remove them from this l
 - `NXException.ErrorCode` exists on the binary (the stubs only show `GetMessage()`).
 - `JournalIdentifier` (the `BodyId`) survives save, close and reopen.
 - The MatML parser was written against the generic schema, not against an NX sample library file.
-- The default library folder (`UGII_CUSTOMER_DIR` before the NX install's materials folder).
+- The library folder comes from `NX_ENV_MATERIAL`, set for the NX session (launch script or `ugii_env`): check NX's Python sees it in `os.environ`.
 - `refresh_material_display` redraws every body carrying the display material, once per assigned body. With many bodies on one coating, that cost grows quadratically. It may be enough to do it once per material at the end of an Apply.
 
 The UF calls (NX ships no UF stubs) all live in `nx_adapters/uf_disp.py`. Their Python shapes are confirmed by `scripts/smoke_materials.py` (Alt+F8 in NX; set `BANXOPEN_SMOKE_APPLY=1` to also apply and clear on a rolled-back copy of the part).

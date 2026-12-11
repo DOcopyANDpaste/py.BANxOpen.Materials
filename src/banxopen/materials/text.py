@@ -55,7 +55,12 @@ class MaterialsText:
         """The messages of one body's outcomes of one kind (all blocks, all confirmations, all warnings)."""
         return "; ".join(messages)
 
-    # ---- Material library rules file (shown at start-up) ----
+    # ---- Material library folder and rules file (shown at start-up) ----
+
+    @property
+    def material_folder_expected(self) -> str:
+        """Completes Foundation's "<variable> is set to <value>, which is not ..."."""
+        return "a folder holding a material library (*.xml)"
 
     @property
     def library_rules_list_empty(self) -> str:

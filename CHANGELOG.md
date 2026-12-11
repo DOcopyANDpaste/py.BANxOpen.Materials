@@ -7,7 +7,7 @@ All notable changes to the public API (`banxopen.materials`, `banxopen.materials
 The first release of BANxOpen Materials to users, shipped with the Material Assignment tool. From here on, versions follow semantic versioning measured on the public API.
 
 ### Changed in this release
-- **The material library folder is found like every other BANxOpen configuration:** the first `MATERIALS` folder holding a library (`*.xml`) under `UGII_USER_DIR`, then `UGII_GROUP_DIR`, then `UGII_SITE_DIR` (Foundation's `find_config_root`). When none has one, NX's own `UGII_BASE_DIR\MATERIALS`, with a warning naming where it looked. `UGII_CUSTOMER_DIR` is no longer read. The library rules file lives in that folder, so it follows. The folder chosen is logged at info level.
+- **The material library folder is the folder `NX_ENV_MATERIAL` holds**, set for the NX session (Foundation's `find_standards_folder`; the variable name comes from Foundation's `standards.json`). It must hold a library (`*.xml`). There is no fallback: an unset variable, or a folder with no library, stops the tool with a message naming the variable. `UGII_CUSTOMER_DIR`, the user/group/site search and NX's own `UGII_BASE_DIR\MATERIALS` are no longer read. The library rules file lives in that folder, so it follows. The folder chosen is logged at info level.
 - `banxopen.materials.nx` imports its names directly instead of resolving them lazily; tests import it, and every NX module, under Foundation's `fake_nxopen`.
 
 ### Fixed in this release
